@@ -1,0 +1,59 @@
+The Test Harness(TH) tool runs on a headless ubuntu server on a raspberrypi. The tool is supposed to be accessed through a web browser on any device that is on the same network as the raspberrypi. As shown in the above high level overview, the TH is comprised many subsystems working together.
+Below are the main components and the role they play:
+Proxy container: A docker container that runs a Traefik application proxy which is responsible to route user requests from an external browser either to the frontend or the backend container as needed.
+Frontend container: It runs an Angular server that serves the dynamic webpages that renders the Web GUI along with the client-side logic.
+Backend container: A FastAPI Python application that handles certification test suites, test executions and implements other server-side logic
+DB container: A Postgress database to which the backend persists any required application information.
+SDK Container: Hosts the Python testing framework and the example SDK binaries
+
+The SDK container gets spawned on demand when running a test case and destroyed right after.
+
+Exploring approaches and Technical Implementation
+
+
+The Matter SDK mainly offers two testing frameworks:
+1. YAML  Testing framework
+2. Python Testing framework: The python testing framework is built on top of the Python controller API and the Mobly test framework. Python tests themselves act as a controller and are interaction tests, and can be also be used in integration testing in github CI.
+
+Though we'd been working on the Matter SDK for quite some time and also having participated as a DUT vendor in certification events, working on the other-side (i.e development of TH) of certification was a complete new experience to us with the sophisticated SDK Testing Frameworks as well as the disntictly maintained Test Harness.
+
+Traditional YAML Testing Framework
+
+Test Cases are written YAML describing tests and test steps. These YAML TCs are defined in the SDK and are sparse checked out during Test Harness build into the backend container. 
+The YAML test steps are defined in simple English cluster and command names along with payload values.
+A YAML parser is then used to translate them to their corresponding Matter Interactions based on Matter Data Model definitions. During the test execution, the SDK container is spawned by the backend which houses the SDK binaries, among which is a general controller binary called chip-tool that is pre-built and shipped along with the SDK container.
+
+chip-tool is a linux binary which is general example CLI Controller tool provided by the SDK that can be used to onboard any Matter device and send commands to and interact with.
+The YAML test runner spins this chip-tool binary up and onboards the device to be able to control it. Once onboarded, the YAML Runner sitting in the backend container, drives the tests by communicating the Matter Interactions over an interactive websocket server hosted by chip-tool, the chip-tool binary on receiving these invoke requests would then initiate the matter interactions with the DUT. The interactions results are then shared to the backend where the results are validated.
+
+Opting for YAML Framework
+
+We initially decided to implement the WebRTC validation functionalities within the YAML Framework, mainly because:
+1. As chip-tool binary was used to control the DUT, similarly an already available camera-controller binary, which is used to control and establish WebRTC sessions with matter camera devices could be used to test DUT's WebRTC functionalities.
+2. Also YAML TCs are also easily understood by ATLs.
+3. Our initial thought was complex native webrtc bindings could be avoided which otherwise would have to be implemented in case we chose python testing framework.
+
+Implementing validation functionality with YAML Framework
+
+Though reusing camera-controller saved us effort on reimplementing core webrtc functionality, there still were many missing pieces that had to be taken care of to ensure complete end to end testing could be done, like:
+i. The camera-controller, unlike chip-tool was missing the important interactive websocket server and had to be brought up.
+ii. The camera-controller generated many webrtc messages (like offer sdp, icecandidates) during run time and had be sourced by the test operator to provide as an argument to the test steps. To facilitate this custom pop-ups were added in the frontend to retrieve this information over an input field.
+iii. To initiate non matter functionality steps through a YAML test script, pseudo clusters and command had to be defined to show pop-ups like input pop-up, video pop-up.
+iv. Traditionally automated YAML TCs were a part of test suite which only used chip-tool as the driver. A dedicated test suite had to be created within the backend that would only list the WebRTC TCs and execute them with camera-controller only.
+With this, we were able to implement get core functionality working:
+1. The camera-controller along with libdatachannel establishes the WebRTC functionality with the DUT.
+2. The camera-controller sitting in the SDK container receives the RTP packets from the DUT. These RTP packets are then depacketized to retrieve the H264 encoded video frames which are made available on a udp socket.
+3. On the video verification step, the frontend opens a websocket connection with the backend which then forwards the h264 frames to the frontend module.
+4. The frontend then uses the VideoDecoder api based on codec then decodes the h264 frames and displays them on to the Test Harness UI.
+
+
+Major challenge with YAML
+
+Test plans are definitions that dictate the test steps and constraints that the Test Case must validate. With webrtc, the test plan expected the test case to validate
+many intermediate test steps. This was particularly hard to ensure with YAML because of two reasons:
+i. The test plan expected the Test Case to validate commands received by the camera-controller from the DUT. The problem was till now no DUT were never really meant to send commands to a controller.
+ii. Even if we implement a way to validate command reception from DUT, python's execution speed consumed significant time such that by the time the test runner is executes a command to DUT and prepares to listen to the command reception from DUT, the command would have already been received and lost.
+
+Even though this could be solved through, it required significant changes to core YAML testing framework and the camera-controller which would not be agreed by CSA members.
+Due to such limitations, YAML could not be carried forward to implement WebRTC TCs as it could not ensure granular control.
+

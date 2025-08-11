@@ -1,0 +1,49 @@
+Engineering Without a Map: From YAML to Python for WebRTC Validation
+The Matter Test Harness is the official toolset used to certify that Matter-enabled devices meet the Connectivity Standards Alliance (CSA) specifications. It can simulate ecosystems like Google Home or Apple Home, run automated and manual test cases, and validate a device’s behavior across all Matter features. Under the hood, it works with the Matter SDK’s testing frameworks and interacts with devices using controllers like chip-tool.
+
+When we set out to bring camera and WebRTC validation into this system, we weren’t simply following instructions — we were charting new territory. While we had worked extensively with Matter from the device side, contributing on the certification tool side was a different challenge. The Test Harness is sophisticated, with two distinct SDK-based testing frameworks:
+
+YAML Testing Framework – Uses human-readable YAML files to define test steps, which are then translated into Matter interactions and executed via chip-tool.
+
+Python Testing Framework – Built on the Python Controller API and Mobly, offering fine-grained, programmable test control.
+
+The First Route: YAML Testing Framework
+We initially chose the YAML path because it seemed like the most straightforward route:
+
+chip-tool could be swapped with the existing camera-controller binary to handle WebRTC sessions.
+
+YAML test cases are easily readable by Authorized Test Labs.
+
+We could potentially avoid implementing complex native WebRTC bindings in Python.
+
+In this setup, camera-controller would establish WebRTC sessions with the device-under-test (DUT), receive RTP packets, depacketize them into H.264 frames, and make them viewable in the Test Harness UI. To get this working, we had to:
+
+Add an interactive WebSocket server to camera-controller (missing compared to chip-tool).
+
+Implement frontend pop-ups for operators to provide dynamic WebRTC data like SDP offers and ICE candidates.
+
+Define pseudo clusters and commands to trigger non-Matter UI steps (e.g., video display).
+
+Build a dedicated backend suite for WebRTC test cases separate from standard YAML suites.
+
+This gave us working end-to-end video streaming inside the Test Harness.
+
+The Roadblock
+However, the official WebRTC test plan required validating many intermediate steps — including DUT-initiated commands. This is where YAML struggled:
+
+The framework was never designed to validate commands sent from a DUT to a controller.
+
+Timing issues meant that by the time YAML started listening for incoming commands, they could already be missed.
+
+Solving these would have required deep, disruptive changes to YAML and camera-controller — changes unlikely to be approved by the CSA.
+
+Switching Gears: Python Testing Framework
+We pivoted to the Python testing framework, which gave us:
+
+Direct access to the Python Controller API.
+
+Full programmability to capture DUT-initiated commands without timing losses.
+
+The ability to orchestrate complex WebRTC flows in line with the official test plan.
+
+This shift allowed us to deliver precise, reliable validation without breaking core frameworks. More importantly, it taught us that in the absence of a complete roadmap — or even a single maintainer with all the answers — the only way forward was to explore, experiment, and adapt until we found the right path.

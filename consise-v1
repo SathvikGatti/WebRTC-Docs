@@ -1,0 +1,29 @@
+Engineering Without a Map: From YAML to Python for WebRTC Validation
+When we set out to bring camera and WebRTC validation to the Matter Test Harness, we weren’t following a well-marked trail — we were making the map as we went. The Matter SDK offers two primary testing frameworks: the YAML framework and the Python framework. While we had experience with Matter from the device side, working on the certification tool itself — with its sophisticated frameworks and separately maintained Test Harness — was a new challenge entirely.
+
+The First Route: YAML Testing Framework
+We began with the YAML testing framework for two main reasons:
+
+It already used chip-tool to interact with Matter devices, and we saw an opportunity to swap in the existing camera-controller binary to handle WebRTC sessions.
+
+YAML test cases are easy for Authorized Test Labs to read and maintain, and we hoped to avoid implementing native WebRTC bindings in Python.
+
+In this setup, the camera-controller established WebRTC sessions with the DUT, received RTP packets, depacketized them to H.264 frames, and passed them to the Test Harness UI for live display. This approach worked in principle, but required several extra steps:
+
+Adding an interactive WebSocket server to camera-controller (since it lacked one unlike chip-tool).
+
+Creating frontend pop-ups to collect dynamic WebRTC data like SDP offers and ICE candidates.
+
+Defining pseudo clusters and commands to trigger non-Matter test actions such as video display prompts.
+
+Building a dedicated backend test suite to run WebRTC-specific cases with camera-controller rather than chip-tool.
+
+With these additions, we could demonstrate end-to-end video streaming in the Test Harness.
+
+The Roadblock
+The real challenge came when aligning with the official test plan. WebRTC cases required validating intermediate steps, including DUT-initiated commands — something the YAML framework had never been designed to handle. Even if we extended YAML to capture these events, timing issues meant that Python’s test runner often missed incoming commands before it could start listening. Solving this would have required deep, disruptive changes to both the YAML framework and camera-controller — changes unlikely to gain CSA consensus.
+
+Switching Gears: Python Testing Framework
+With YAML’s limitations clear, we turned to the Python testing framework. Built on top of the Python Controller API and Mobly, it offered the fine-grained control we needed for precise interaction testing. This shift meant rethinking our approach, but it ultimately allowed us to reliably capture DUT-initiated commands, orchestrate complex WebRTC flows, and validate every required test plan step without bending the underlying frameworks beyond their intended design.
+
+Looking back, the journey wasn’t just a technical migration from YAML to Python — it was a process of exploration, trial, and adaptation. In the absence of a single maintainer with all the answers, we learned the system from the inside out, tested paths that didn’t quite fit, and found the one that did.
